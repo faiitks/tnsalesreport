@@ -347,18 +347,26 @@
       border-top: 1px dashed var(--border-soft);
     }
 
-    .date-box {
+    .bottom-left-inputs {
       display: flex;
       align-items: center;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .date-box, .threshold-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       font-size: 13px;
+      color: var(--text-plum);
     }
 
     .date-input {
-      width: 112px;
+      width: 108px;
       background: var(--bg-lavender);
       border: 1.5px solid var(--border-soft);
-      padding: 7px 10px;
+      padding: 7px 8px;
       border-radius: 8px;
       font-family: 'Prompt', sans-serif;
       font-size: 13px;
@@ -367,6 +375,20 @@
       outline: none;
     }
     .date-input:focus { border-color: var(--pastel-purple-deep); background: #FFF; }
+
+    .num-input {
+      width: 95px;
+      background: var(--bg-lavender);
+      border: 1.5px solid var(--border-soft);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-family: 'Prompt', sans-serif;
+      font-size: 13px;
+      color: var(--text-plum);
+      text-align: right;
+      outline: none;
+    }
+    .num-input:focus { border-color: var(--pastel-purple-deep); background: #FFF; }
 
     .action-btns { display: flex; gap: 10px; flex-wrap: wrap; }
 
@@ -398,7 +420,7 @@
     }
     .btn-clear:hover { background-color: #FCE6EE; }
 
-    /* แถบติ๊กเลือกรูปแบบการแสดงผล + สลับลำดับ ลูกค้า/สินค้า */
+    /* แถบเลือกรูปแบบการแสดงผล + สลับลำดับ ลูกค้า/สินค้า */
     .table-toolbar {
       background: var(--card-white);
       border: 1.5px solid var(--border-soft);
@@ -836,7 +858,7 @@
       </label>
     </div>
 
-    <!-- กล่องตัวกรอง 7 เงื่อนไข (ทุกฟิลเตอร์เลือกได้มากกว่า 1 รายการ) -->
+    <!-- กล่องตัวกรอง 7 เงื่อนไข + ช่วงวันที่ + เงื่อนไขจำนวน/ยอดขายขั้นต่ำ -->
     <section class="filter-card">
       <div class="filter-grid">
         <div class="filter-group" id="fg-customer">
@@ -953,11 +975,25 @@
       </div>
 
       <div class="filter-bottom-bar">
-        <div class="date-box">
-          <span>📅 ช่วงวันที่:</span>
-          <input type="text" id="startDate" class="date-input" placeholder="วว/ดด/ปปปป" maxlength="10" onkeyup="autoSlash(this)">
-          <span>ถึง</span>
-          <input type="text" id="endDate" class="date-input" placeholder="วว/ดด/ปปปป" maxlength="10" onkeyup="autoSlash(this)">
+        <div class="bottom-left-inputs">
+          <div class="date-box">
+            <span>📅 ช่วงวันที่:</span>
+            <input type="text" id="startDate" class="date-input" placeholder="วว/ดด/ปปปป" maxlength="10" onkeyup="autoSlash(this)">
+            <span>ถึง</span>
+            <input type="text" id="endDate" class="date-input" placeholder="วว/ดด/ปปปป" maxlength="10" onkeyup="autoSlash(this)">
+          </div>
+
+          <div class="threshold-box">
+            <span>📦 จำนวนรวม:</span>
+            <input type="number" id="minQtyInput" class="num-input" placeholder="ไม่จำกัด" min="0" step="any" oninput="onThresholdChange()">
+            <span>หน่วยขึ้นไป</span>
+          </div>
+
+          <div class="threshold-box">
+            <span>💰 ยอดขาย:</span>
+            <input type="number" id="minAmountInput" class="num-input" placeholder="ไม่จำกัด" min="0" step="any" oninput="onThresholdChange()">
+            <span>บาทขึ้นไป</span>
+          </div>
         </div>
 
         <div class="action-btns">
@@ -970,13 +1006,11 @@
     <!-- แถบเลือกรูปแบบการเรียง (ลูกค้า->สินค้า หรือ สินค้า->ลูกค้า) + ติ๊กเลือกมิติแสดงผล -->
     <div class="table-toolbar" id="tableToolbar" style="display: none;">
       <div class="toolbar-left-controls">
-        <!-- ปุ่มสลับลำดับการเรียง -->
         <div class="order-switcher">
           <button class="btn-order-mode active" id="order-cust-first" onclick="setSortOrder('cust-first')">👤 ลูกค้า ➔ 📦 สินค้า</button>
           <button class="btn-order-mode" id="order-prod-first" onclick="setSortOrder('prod-first')">📦 สินค้า ➔ 👤 ลูกค้า</button>
         </div>
 
-        <!-- ช่องติ๊กเลือกมิติการแสดงผล -->
         <div class="display-options-group">
           <span class="display-label-title">☑️ แสดง:</span>
 
@@ -1090,8 +1124,9 @@
     };
 
     let currentCompanyKey = "TN";
-    let currentSortOrder = "cust-first"; // 'cust-first' | 'prod-first'
+    let currentSortOrder = "cust-first";
     let rawSalesData = [];
+    let lastFilterParts = [];
 
     document.getElementById('printDate').innerText = new Date().toLocaleDateString('th-TH');
 
@@ -1259,6 +1294,30 @@
       }
     }
 
+    // อัปเดตข้อความเงื่อนไขบนหัวกระดาษ PDF (รวมเงื่อนไขจำนวนขั้นต่ำ / ยอดขายขั้นต่ำ)
+    function updatePrintFilterSummary() {
+      const parts = [...lastFilterParts];
+      const minQtyStr = document.getElementById('minQtyInput').value.trim();
+      const minAmtStr = document.getElementById('minAmountInput').value.trim();
+
+      if (minQtyStr !== '' && !isNaN(Number(minQtyStr)) && Number(minQtyStr) > 0) {
+        parts.push(`จำนวน >= ${Number(minQtyStr).toLocaleString()} หน่วย`);
+      }
+      if (minAmtStr !== '' && !isNaN(Number(minAmtStr)) && Number(minAmtStr) > 0) {
+        parts.push(`ยอดขาย >= ${Number(minAmtStr).toLocaleString()} บาท`);
+      }
+
+      document.getElementById('printFilterSummary').innerText = parts.length > 0 ? parts.join(' | ') : 'ข้อมูลทั้งหมด';
+    }
+
+    // เมื่อพิมพ์ค่าจำนวนขั้นต่ำหรือยอดขายขั้นต่ำ ให้กรองผลลัพธ์บนตารางทันที
+    function onThresholdChange() {
+      updatePrintFilterSummary();
+      if (rawSalesData.length > 0) {
+        renderDynamicReport();
+      }
+    }
+
     async function fetchSalesSummary() {
       const sheetName  = COMPANIES[currentCompanyKey].sheet;
       const arrCust    = Array.from(selectedFilters.customer);
@@ -1274,16 +1333,16 @@
       const startMs = parseInputDate(sDateStr) || 0;
       const endMs   = parseInputDate(eDateStr, true) || 0;
 
-      const summaryParts = [];
-      if (arrCust.length)    summaryParts.push(`ลูกค้า: ${arrCust.join(', ')}`);
-      if (arrCGroup.length)  summaryParts.push(`กลุ่มลูกค้า: ${arrCGroup.join(', ')}`);
-      if (arrSupp.length)    summaryParts.push(`คู่ค้า: ${arrSupp.join(', ')}`);
-      if (arrPGroup.length)  summaryParts.push(`กลุ่มสินค้า: ${arrPGroup.join(', ')}`);
-      if (arrProd.length)    summaryParts.push(`สินค้า: ${arrProd.join(', ')}`);
-      if (arrGeneric.length) summaryParts.push(`ชื่อสามัญ: ${arrGeneric.join(', ')}`);
-      if (arrBranch.length)  summaryParts.push(`สาขา: ${arrBranch.join(', ')}`);
+      lastFilterParts = [];
+      if (arrCust.length)    lastFilterParts.push(`ลูกค้า: ${arrCust.join(', ')}`);
+      if (arrCGroup.length)  lastFilterParts.push(`กลุ่มลูกค้า: ${arrCGroup.join(', ')}`);
+      if (arrSupp.length)    lastFilterParts.push(`คู่ค้า: ${arrSupp.join(', ')}`);
+      if (arrPGroup.length)  lastFilterParts.push(`กลุ่มสินค้า: ${arrPGroup.join(', ')}`);
+      if (arrProd.length)    lastFilterParts.push(`สินค้า: ${arrProd.join(', ')}`);
+      if (arrGeneric.length) lastFilterParts.push(`ชื่อสามัญ: ${arrGeneric.join(', ')}`);
+      if (arrBranch.length)  lastFilterParts.push(`สาขา: ${arrBranch.join(', ')}`);
 
-      document.getElementById('printFilterSummary').innerText = summaryParts.length > 0 ? summaryParts.join(' | ') : 'ข้อมูลทั้งหมด';
+      updatePrintFilterSummary();
       document.getElementById('printDateRange').innerText = (sDateStr || eDateStr) ? `${sDateStr || 'เริ่มต้น'} - ${eDateStr || 'ปัจจุบัน'}` : 'ทั้งหมด';
 
       const tbody = document.getElementById('reportBody');
@@ -1321,7 +1380,6 @@
       }
     }
 
-    // สลับลำดับการเรียง (ลูกค้า -> สินค้า หรือ สินค้า -> ลูกค้า)
     function setSortOrder(order) {
       currentSortOrder = order;
       document.getElementById('order-cust-first').classList.toggle('active', order === 'cust-first');
@@ -1330,7 +1388,6 @@
       const chkCustomer = document.getElementById('chkShowCustomer');
       const chkProduct  = document.getElementById('chkShowProduct');
 
-      // หากผู้ใช้เลือกไว้เพียงอย่างเดียว ให้สลับติ๊กให้ตรงกับโหมดที่กดเลือกทันที
       if (order === 'prod-first' && chkCustomer.checked && !chkProduct.checked) {
         chkProduct.checked = true;
         chkCustomer.checked = false;
@@ -1381,7 +1438,6 @@
         if (showP) dims.push({ key: 'prodName', name: 'สินค้า', icon: '• ', unitLabel: 'สินค้า', emptyText: 'ไม่ระบุสินค้า' });
       }
 
-      // ไอคอนหน้าแถวหลักสุด (ระดับ 1) ไม่ต้องมีจุด bullet
       if (dims.length > 0 && dims[0].icon === '• ') {
         dims[0].icon = '';
       }
@@ -1407,7 +1463,7 @@
       document.getElementById('mainColTitle').innerText = dimNames.join(' / ');
     }
 
-    // สร้างตารางรายงาน
+    // สร้างตารางรายงาน (กรองตามจำนวนขั้นต่ำและยอดขายขั้นต่ำ พร้อมเรียงบิลตามวันที่->เลขที่บิล)
     function renderDynamicReport() {
       const tbody = document.getElementById('reportBody');
       const showB = document.getElementById('chkShowBranch').checked;
@@ -1415,53 +1471,134 @@
       const showP = document.getElementById('chkShowProduct').checked;
       const showAllBills = document.getElementById('chkShowBills').checked;
 
-      const usedBranches = [...new Set(rawSalesData.map(r => r.branch).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
-      document.getElementById('printBranchTitle').innerText = (!showB && usedBranches.length > 0) 
-        ? `(สาขาที่ซื้อ: ${usedBranches.join(', ')})` 
-        : '';
+      const minQtyRaw = document.getElementById('minQtyInput').value.trim();
+      const minAmtRaw = document.getElementById('minAmountInput').value.trim();
+      const minQty = (minQtyRaw !== '' && !isNaN(Number(minQtyRaw))) ? Number(minQtyRaw) : null;
+      const minAmt = (minAmtRaw !== '' && !isNaN(Number(minAmtRaw))) ? Number(minAmtRaw) : null;
+
+      // ฟังก์ชันเช็กว่ารายการระดับใบสุดท้ายผ่านเกณฑ์ขั้นต่ำหรือไม่
+      const passesThreshold = (node) => {
+        if (minQty !== null && node.qty < minQty) return false;
+        if (minAmt !== null && node.total < minAmt) return false;
+        return true;
+      };
 
       const activeDims = getOrderedDimensions();
       const depth = activeDims.length;
-      let grandTotal = 0;
 
-      const rootMap = {};
-
+      // 1. จัดกลุ่มข้อมูลดิบทั้งหมดก่อน
+      const rawTree = {};
       rawSalesData.forEach(row => {
-        grandTotal += row.total;
         const val0 = (row[activeDims[0].key] || activeDims[0].emptyText).trim();
-
-        if (!rootMap[val0]) {
-          rootMap[val0] = { total: 0, qty: 0, unit: row.unit || '', bills: [], children: {} };
+        if (!rawTree[val0]) {
+          rawTree[val0] = { total: 0, qty: 0, unit: row.unit || '', bills: [], children: {} };
         }
-        rootMap[val0].total += row.total;
-        rootMap[val0].qty += row.qty;
+        rawTree[val0].total += row.total;
+        rawTree[val0].qty += row.qty;
 
         if (depth === 1) {
-          rootMap[val0].bills.push(row);
+          rawTree[val0].bills.push(row);
         } else {
           const val1 = (row[activeDims[1].key] || activeDims[1].emptyText).trim();
-          if (!rootMap[val0].children[val1]) {
-            rootMap[val0].children[val1] = { total: 0, qty: 0, unit: row.unit || '', bills: [], children: {} };
+          if (!rawTree[val0].children[val1]) {
+            rawTree[val0].children[val1] = { total: 0, qty: 0, unit: row.unit || '', bills: [], children: {} };
           }
-          rootMap[val0].children[val1].total += row.total;
-          rootMap[val0].children[val1].qty += row.qty;
+          rawTree[val0].children[val1].total += row.total;
+          rawTree[val0].children[val1].qty += row.qty;
 
           if (depth === 2) {
-            rootMap[val0].children[val1].bills.push(row);
+            rawTree[val0].children[val1].bills.push(row);
           } else {
             const val2 = (row[activeDims[2].key] || activeDims[2].emptyText).trim();
-            if (!rootMap[val0].children[val1].children[val2]) {
-              rootMap[val0].children[val1].children[val2] = { total: 0, qty: 0, unit: row.unit || '', bills: [] };
+            if (!rawTree[val0].children[val1].children[val2]) {
+              rawTree[val0].children[val1].children[val2] = { total: 0, qty: 0, unit: row.unit || '', bills: [] };
             }
-            rootMap[val0].children[val1].children[val2].total += row.total;
-            rootMap[val0].children[val1].children[val2].qty += row.qty;
-            rootMap[val0].children[val1].children[val2].bills.push(row);
+            rawTree[val0].children[val1].children[val2].total += row.total;
+            rawTree[val0].children[val1].children[val2].qty += row.qty;
+            rawTree[val0].children[val1].children[val2].bills.push(row);
           }
         }
       });
 
+      // 2. กรองเฉพาะรายการที่ผ่านเกณฑ์จำนวนขั้นต่ำ / ยอดขายขั้นต่ำ และคำนวณยอดรวมใหม่
+      const rootMap = {};
+      let grandTotal = 0;
+      let totalFilteredBillsCount = 0;
+      const filteredBranchSet = new Set();
+
+      Object.entries(rawTree).forEach(([k0, d0]) => {
+        if (depth === 1) {
+          if (passesThreshold(d0)) {
+            rootMap[k0] = d0;
+            grandTotal += d0.total;
+            totalFilteredBillsCount += d0.bills.length;
+            d0.bills.forEach(b => { if (b.branch) filteredBranchSet.add(b.branch); });
+          }
+        } else if (depth === 2) {
+          const validChildren1 = {};
+          let sumTotal0 = 0;
+          let sumQty0 = 0;
+
+          Object.entries(d0.children).forEach(([k1, d1]) => {
+            if (passesThreshold(d1)) {
+              validChildren1[k1] = d1;
+              sumTotal0 += d1.total;
+              sumQty0 += d1.qty;
+              totalFilteredBillsCount += d1.bills.length;
+              d1.bills.forEach(b => { if (b.branch) filteredBranchSet.add(b.branch); });
+            }
+          });
+
+          if (Object.keys(validChildren1).length > 0) {
+            rootMap[k0] = { total: sumTotal0, qty: sumQty0, unit: d0.unit, bills: [], children: validChildren1 };
+            grandTotal += sumTotal0;
+          }
+        } else if (depth === 3) {
+          const validChildren1 = {};
+          let sumTotal0 = 0;
+          let sumQty0 = 0;
+
+          Object.entries(d0.children).forEach(([k1, d1]) => {
+            const validChildren2 = {};
+            let sumTotal1 = 0;
+            let sumQty1 = 0;
+
+            Object.entries(d1.children).forEach(([k2, d2]) => {
+              if (passesThreshold(d2)) {
+                validChildren2[k2] = d2;
+                sumTotal1 += d2.total;
+                sumQty1 += d2.qty;
+                totalFilteredBillsCount += d2.bills.length;
+                d2.bills.forEach(b => { if (b.branch) filteredBranchSet.add(b.branch); });
+              }
+            });
+
+            if (Object.keys(validChildren2).length > 0) {
+              validChildren1[k1] = { total: sumTotal1, qty: sumQty1, unit: d1.unit, bills: [], children: validChildren2 };
+              sumTotal0 += sumTotal1;
+              sumQty0 += sumQty1;
+            }
+          });
+
+          if (Object.keys(validChildren1).length > 0) {
+            rootMap[k0] = { total: sumTotal0, qty: sumQty0, unit: d0.unit, bills: [], children: validChildren1 };
+            grandTotal += sumTotal0;
+          }
+        }
+      });
+
+      const usedBranches = Array.from(filteredBranchSet).sort((a, b) => a.localeCompare(b, 'th'));
+      document.getElementById('printBranchTitle').innerText = (!showB && usedBranches.length > 0) 
+        ? `(สาขาที่ซื้อ: ${usedBranches.join(', ')})` 
+        : '';
+
       const sortedLvl1 = Object.entries(rootMap).sort((a, b) => b[1].total - a[1].total);
-      document.getElementById('resultSummaryBadge').innerText = `📊 พบ ${sortedLvl1.length.toLocaleString()} ${activeDims[0].unitLabel} (${rawSalesData.length.toLocaleString()} รายการบิล)`;
+      document.getElementById('resultSummaryBadge').innerText = `📊 พบ ${sortedLvl1.length.toLocaleString()} ${activeDims[0].unitLabel} (${totalFilteredBillsCount.toLocaleString()} รายการบิล)`;
+
+      if (sortedLvl1.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:40px; color:var(--text-muted); border:none;">💜 ไม่พบรายการที่ตรงตามเงื่อนไขจำนวนขั้นต่ำ / ยอดขายขั้นต่ำที่ระบุ</td></tr>`;
+        return;
+      }
 
       let html = '';
       let idx1 = 0;
@@ -1469,14 +1606,12 @@
       const billDisplay = showAllBills ? 'table-row' : 'none';
       const billChecked = showAllBills ? 'checked' : '';
 
-      // ฟังก์ชันสร้างแถวปลายทาง (Leaf Node) ที่มีปุ่มดูบิล
+      // ฟังก์ชันสร้างแถวปลายทาง (Leaf Node) พร้อมเรียงบิลตามวันที่ -> เลขที่บิล
       const renderLeafRow = (rowClass, indentClass, labelHtml, nodeData, dimKey) => {
         billCounter++;
         const detailId = `bill_detail_${billCounter}`;
-        // แสดงจำนวนรวมและหน่วยนับ เมื่อระดับปลายทางคือ 'prodName' หรือ เมื่ออยู่โหมด 'prod-first' และแสดงรายละเอียดลูกค้า
         const showQty = (dimKey === 'prodName') || (currentSortOrder === 'prod-first' && dimKey === 'custName');
 
-        // แปลงวันที่ วว/ดด/ปปปป เป็นตัวเลขเพื่อเรียงลำดับวันที่ -> เลขที่บิล
         const parseDateSortVal = (dStr) => {
           if (!dStr) return 0;
           const p = String(dStr).split('/');
@@ -1532,7 +1667,6 @@
         if (depth === 1) {
           html += renderLeafRow('lvl1-row', '', label1, data1, activeDims[0].key);
         } else {
-          // แถวหัวข้อระดับ 1 (ถ้าเป็นสินค้า ให้แสดงจำนวนรวมและหน่วยนับของสินค้านั้นด้วย)
           const showQtyLvl1 = (activeDims[0].key === 'prodName');
           html += `
             <tr class="lvl1-row has-children">
@@ -1601,11 +1735,15 @@
       });
       closeAllMsDropdowns();
 
+      document.getElementById('minQtyInput').value = '';
+      document.getElementById('minAmountInput').value = '';
+
       if (clearDates) {
         document.getElementById('startDate').value = '';
         document.getElementById('endDate').value = '';
       }
       rawSalesData = [];
+      lastFilterParts = [];
       document.getElementById('tableToolbar').style.display = 'none';
       document.getElementById('reportBody').innerHTML = `
         <tr>
