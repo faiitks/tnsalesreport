@@ -1476,7 +1476,7 @@
       document.getElementById('mainColTitle').innerText = dimNames.join(' / ');
     }
 
-    // สร้างตารางรายงาน (กรองตามจำนวนขั้นต่ำและยอดขายขั้นต่ำ พร้อมเรียงบิลตามวันที่->เลขที่บิล)
+    // สร้างตารางรายงาน (กรองตามยอดรวมของมิติหลัก: ลูกค้า หรือ สินค้า)
     function renderDynamicReport() {
       const tbody = document.getElementById('reportBody');
       const showB = document.getElementById('chkShowBranch').checked;
@@ -1489,7 +1489,7 @@
       const minQty = (minQtyRaw !== '' && !isNaN(Number(minQtyRaw))) ? Number(minQtyRaw) : null;
       const minAmt = (minAmtRaw !== '' && !isNaN(Number(minAmtRaw))) ? Number(minAmtRaw) : null;
 
-      // ฟังก์ชันเช็กว่ารายการระดับใบสุดท้ายผ่านเกณฑ์ขั้นต่ำหรือไม่
+      // เช็กเกณฑ์จำนวนขั้นต่ำ / ยอดขายขั้นต่ำ
       const passesThreshold = (node) => {
         if (minQty !== null && node.qty < minQty) return false;
         if (minAmt !== null && node.total < minAmt) return false;
@@ -1499,7 +1499,7 @@
       const activeDims = getOrderedDimensions();
       const depth = activeDims.length;
 
-      // 1. จัดกลุ่มข้อมูลดิบทั้งหมดก่อน
+      // 1. จัดกลุ่มข้อมูลดิบทั้งหมดตามลำดับชั้นที่เลือก
       const rawTree = {};
       rawSalesData.forEach(row => {
         const val0 = (row[activeDims[0].key] || activeDims[0].emptyText).trim();
@@ -1533,21 +1533,36 @@
         }
       });
 
-      // 2. กรองเฉพาะรายการที่ผ่านเกณฑ์จำนวนขั้นต่ำ / ยอดขายขั้นต่ำ และคำนวณยอดรวมใหม่
+      // ฟังก์ชันช่วยเก็บสถิติสาขาและจำนวนบิลของโหนดที่ผ่านเกณฑ์
+      const filteredBranchSet = new Set();
+      let totalFilteredBillsCount = 0;
+
+      const collectStats = (node, currentLevel) => {
+        if (currentLevel === depth) {
+          totalFilteredBillsCount += node.bills.length;
+          node.bills.forEach(b => { if (b.branch) filteredBranchSet.add(b.branch); });
+        } else {
+          Object.values(node.children).forEach(child => collectStats(child, currentLevel + 1));
+        }
+      };
+
+      // 2. กรองเกณฑ์ตามมิติหลัก (ลูกค้า หรือ สินค้า) ไม่ตัดรายการย่อยด้านในออก
       const rootMap = {};
       let grandTotal = 0;
-      let totalFilteredBillsCount = 0;
-      const filteredBranchSet = new Set();
+
+      // หาว่า "ลูกค้า" หรือ "สินค้า" อยู่ที่ระดับชั้นไหน (ถ้าไม่ได้ติ๊กสาขา จะอยู่ชั้น 1 / ถ้าติ๊กสาขา จะอยู่ชั้น 2)
+      const targetDimLevel = (showB && depth > 1) ? 2 : 1;
 
       Object.entries(rawTree).forEach(([k0, d0]) => {
-        if (depth === 1) {
+        if (targetDimLevel === 1) {
+          // เช็กเกณฑ์ที่ชั้น 1 (ลูกค้า หรือ สินค้า หรือ สาขาอย่างเดียว) -> ผ่านแล้วแสดงลูกทั้งหมด
           if (passesThreshold(d0)) {
             rootMap[k0] = d0;
             grandTotal += d0.total;
-            totalFilteredBillsCount += d0.bills.length;
-            d0.bills.forEach(b => { if (b.branch) filteredBranchSet.add(b.branch); });
+            collectStats(d0, 1);
           }
-        } else if (depth === 2) {
+        } else {
+          // กรณีติ๊ก "สาขา" ด้วย -> เช็กเกณฑ์ที่ชั้น 2 (ลูกค้า หรือ สินค้า ภายในสาขานั้น)
           const validChildren1 = {};
           let sumTotal0 = 0;
           let sumQty0 = 0;
@@ -1557,39 +1572,7 @@
               validChildren1[k1] = d1;
               sumTotal0 += d1.total;
               sumQty0 += d1.qty;
-              totalFilteredBillsCount += d1.bills.length;
-              d1.bills.forEach(b => { if (b.branch) filteredBranchSet.add(b.branch); });
-            }
-          });
-
-          if (Object.keys(validChildren1).length > 0) {
-            rootMap[k0] = { total: sumTotal0, qty: sumQty0, unit: d0.unit, bills: [], children: validChildren1 };
-            grandTotal += sumTotal0;
-          }
-        } else if (depth === 3) {
-          const validChildren1 = {};
-          let sumTotal0 = 0;
-          let sumQty0 = 0;
-
-          Object.entries(d0.children).forEach(([k1, d1]) => {
-            const validChildren2 = {};
-            let sumTotal1 = 0;
-            let sumQty1 = 0;
-
-            Object.entries(d1.children).forEach(([k2, d2]) => {
-              if (passesThreshold(d2)) {
-                validChildren2[k2] = d2;
-                sumTotal1 += d2.total;
-                sumQty1 += d2.qty;
-                totalFilteredBillsCount += d2.bills.length;
-                d2.bills.forEach(b => { if (b.branch) filteredBranchSet.add(b.branch); });
-              }
-            });
-
-            if (Object.keys(validChildren2).length > 0) {
-              validChildren1[k1] = { total: sumTotal1, qty: sumQty1, unit: d1.unit, bills: [], children: validChildren2 };
-              sumTotal0 += sumTotal1;
-              sumQty0 += sumQty1;
+              collectStats(d1, 2);
             }
           });
 
@@ -1619,7 +1602,7 @@
       const billDisplay = showAllBills ? 'table-row' : 'none';
       const billChecked = showAllBills ? 'checked' : '';
 
-      // ฟังก์ชันสร้างแถวปลายทาง (Leaf Node) พร้อมเรียงบิลตามวันที่ -> เลขที่บิล
+      // ฟังก์ชันสร้างแถวปลายทาง (Leaf Node) พร้อมเรียงบิลตามวันที่ -> เลขที่บิล และแสดงวันที่ พ.ศ.
       const renderLeafRow = (rowClass, indentClass, labelHtml, nodeData, dimKey) => {
         billCounter++;
         const detailId = `bill_detail_${billCounter}`;
