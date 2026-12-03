@@ -1130,6 +1130,17 @@
 
     document.getElementById('printDate').innerText = new Date().toLocaleDateString('th-TH');
 
+    // แปลงวันที่ วว/ดด/ปปปป ให้เป็นปี พ.ศ. เสมอ
+    function formatThaiDateBE(dateStr) {
+      if (!dateStr) return '';
+      const p = String(dateStr).trim().split('/');
+      if (p.length === 3) {
+        const d = p[0].padStart(2, '0');
+        const m = p[1].padStart(2, '0');
+        let y = parseInt(p[2], 10);
+        if (!isNaN(y) && y < 2400) y += 543;
+        return `${d}/${m}/${y}`; } return dateStr; }  // วันที่พิมพ์ปัจจุบัน (วว/ดด/พ.ศ.) const nowDt = new Date(); document.getElementById('printDate').innerText = `${String(nowDt.getDate()).padStart(2, '0')}/${String(nowDt.getMonth() + 1).padStart(2, '0')}/${nowDt.getFullYear() + 543}`;
+
     document.addEventListener('click', () => {
       closeAllMsDropdowns();
     });
@@ -1343,7 +1354,9 @@
       if (arrBranch.length)  lastFilterParts.push(`สาขา: ${arrBranch.join(', ')}`);
 
       updatePrintFilterSummary();
-      document.getElementById('printDateRange').innerText = (sDateStr || eDateStr) ? `${sDateStr || 'เริ่มต้น'} - ${eDateStr || 'ปัจจุบัน'}` : 'ทั้งหมด';
+      const dispStart = sDateStr ? formatThaiDateBE(sDateStr) : 'เริ่มต้น';
+      const dispEnd   = eDateStr ? formatThaiDateBE(eDateStr) : 'ปัจจุบัน';
+      document.getElementById('printDateRange').innerText = (sDateStr || eDateStr) ? `${dispStart} -${dispEnd}` : 'ทั้งหมด';
 
       const tbody = document.getElementById('reportBody');
       tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:40px; color:var(--text-muted); border:none;">⚡ กำลังสรุปข้อมูลยอดขายของ ${COMPANIES[currentCompanyKey].name}...</td></tr>`;
@@ -1652,7 +1665,7 @@
                     !showC && b.custName ? `ลูกค้า: ${b.custName}` : '',
                     !showP && b.prodName ? `สินค้า: ${b.prodName}` : ''
                   ].filter(Boolean).join(' | ');
-                  return `<div><b>${b.date}</b> | บิล: <b>${b.docNo}</b>${extraInfo ? ' | ' + extraInfo : ''} | จำนวน: ${b.qty.toLocaleString()} ${b.unit} (@${b.price.toLocaleString(undefined, {minimumFractionDigits: 2})}) = <b>${b.total.toLocaleString(undefined, {minimumFractionDigits: 2})}</b></div>`;
+                  return `<div><b>${formatThaiDateBE(b.date)}</b> | บิล: <b>${b.docNo}</b>${extraInfo ? ' | ' + extraInfo : ''} | จำนวน: ${b.qty.toLocaleString()} ${b.unit} (@${b.price.toLocaleString(undefined, {minimumFractionDigits: 2})}) = <b>${b.total.toLocaleString(undefined, {minimumFractionDigits: 2})}</b></div>`;
                 }).join('')}
               </div>
             </td>
